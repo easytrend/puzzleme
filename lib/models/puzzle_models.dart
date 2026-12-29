@@ -132,6 +132,7 @@ class AuthorisedImage {
     required this.name,
     required this.addedAtIso,
     this.isBundled = false,
+    this.bytesBase64,
   });
 
   final String id;
@@ -139,6 +140,7 @@ class AuthorisedImage {
   final String name;
   final String addedAtIso;
   final bool isBundled;
+  final String? bytesBase64;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -146,6 +148,7 @@ class AuthorisedImage {
         'name': name,
         'addedAtIso': addedAtIso,
         'isBundled': isBundled,
+        'bytesBase64': bytesBase64,
       };
 
   factory AuthorisedImage.fromJson(Map<String, dynamic> json) => AuthorisedImage(
@@ -154,6 +157,7 @@ class AuthorisedImage {
         name: json['name'] as String,
         addedAtIso: json['addedAtIso'] as String,
         isBundled: json['isBundled'] as bool? ?? false,
+        bytesBase64: json['bytesBase64'] as String?,
       );
 }
 

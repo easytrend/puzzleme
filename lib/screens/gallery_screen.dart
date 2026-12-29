@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../models/puzzle_models.dart';
 import '../services/gallery_service.dart';
@@ -118,14 +120,24 @@ class _GalleryScreenState extends State<GalleryScreen> {
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(12),
-                        child: Image.file(
-                          File(item.path),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const ColoredBox(
-                            color: Colors.black26,
-                            child: Icon(Icons.broken_image),
-                          ),
-                        ),
+                        child: item.bytesBase64 != null
+                            ? Image.memory(
+                                base64Decode(item.bytesBase64!),
+                                fit: BoxFit.cover,
+                              )
+                            : kIsWeb
+                                ? const ColoredBox(
+                                    color: Colors.black26,
+                                    child: Icon(Icons.image),
+                                  )
+                                : Image.file(
+                                    File(item.path),
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const ColoredBox(
+                                      color: Colors.black26,
+                                      child: Icon(Icons.broken_image),
+                                    ),
+                                  ),
                       ),
                       Positioned(
                         top: 4,

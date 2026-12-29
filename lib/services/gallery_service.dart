@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
@@ -14,16 +16,20 @@ class GalleryService {
   /// Returns newly authorised images without modifying source files.
   Future<List<AuthorisedImage>> pickMultipleImages() async {
     final files = await _picker.pickMultiImage();
-    return files
-        .map(
-          (f) => AuthorisedImage(
-            id: '${DateTime.now().microsecondsSinceEpoch}_${f.name}',
-            path: f.path,
-            name: f.name,
-            addedAtIso: DateTime.now().toIso8601String(),
-          ),
-        )
-        .toList();
+    final results = <AuthorisedImage>[];
+    for (final f in files) {
+      final bytes = kIsWeb ? await f.readAsBytes() : null;
+      results.add(
+        AuthorisedImage(
+          id: '${DateTime.now().microsecondsSinceEpoch}_${f.name}',
+          path: f.path,
+          name: f.name,
+          addedAtIso: DateTime.now().toIso8601String(),
+          bytesBase64: bytes != null ? base64Encode(bytes) : null,
+        ),
+      );
+    }
+    return results;
   }
 
   /// Picks a single image using the system photo picker.
@@ -32,11 +38,13 @@ class GalleryService {
       source: ImageSource.gallery,
     );
     if (file == null) return null;
+    final bytes = kIsWeb ? await file.readAsBytes() : null;
     return AuthorisedImage(
       id: '${DateTime.now().microsecondsSinceEpoch}_${file.name}',
       path: file.path,
       name: file.name,
       addedAtIso: DateTime.now().toIso8601String(),
+      bytesBase64: bytes != null ? base64Encode(bytes) : null,
     );
   }
 
@@ -55,11 +63,22 @@ class GalleryService {
   }
 
   /// Loads and EXIF-orients the original image without cropping or cutting it off.
-  Future<ui.Image?> loadSquareUiImage(String path, {int targetSize = 900}) async {
+  Future<ui.Image?> loadSquareUiImage(
+    String path, {
+    int targetSize = 900,
+    String? bytesBase64,
+  }) async {
     try {
-      final file = File(path);
-      if (!await file.exists()) return null;
-      final bytes = await file.readAsBytes();
+      Uint8List bytes;
+      if (bytesBase64 != null) {
+        bytes = base64Decode(bytesBase64);
+      } else if (kIsWeb) {
+        return null;
+      } else {
+        final file = File(path);
+        if (!await file.exists()) return null;
+        bytes = await file.readAsBytes();
+      }
       final decoded = img.decodeImage(bytes);
       if (decoded == null) return null;
 

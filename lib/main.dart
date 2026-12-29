@@ -244,7 +244,10 @@ class _PicSwapAppState extends State<PicSwapApp> {
         (_images.isNotEmpty ? _gallery.pickRandomImage(_images) : null);
 
     if (candidate != null && mode != GameMode.dailyChallenge) {
-      uiImage = await _gallery.loadSquareUiImage(candidate.path);
+      uiImage = await _gallery.loadSquareUiImage(
+        candidate.path,
+        bytesBase64: candidate.bytesBase64,
+      );
       if (uiImage != null) {
         imageId = candidate.id;
         imagePath = candidate.path;
