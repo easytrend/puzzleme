@@ -1,0 +1,399 @@
+import 'dart:io';
+import 'dart:math';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+import '../models/puzzle_models.dart';
+import '../services/gallery_service.dart';
+import '../theme/app_theme.dart';
+
+class MultiplayerLobbyScreen extends StatefulWidget {
+  const MultiplayerLobbyScreen({
+    super.key,
+    required this.playerName,
+    required this.galleryService,
+    required this.onStartSharedPuzzle,
+  });
+
+  final String playerName;
+  final GalleryService galleryService;
+  final ValueChanged<AuthorisedImage?> onStartSharedPuzzle;
+
+  @override
+  State<MultiplayerLobbyScreen> createState() => _MultiplayerLobbyScreenState();
+}
+
+class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
+  final TextEditingController _codeController = TextEditingController();
+  final RTCVideoRenderer _localRenderer = RTCVideoRenderer();
+
+  MediaStream? _localStream;
+  bool _rendererInitialized = false;
+  String? _mediaError;
+
+  String? _roomCode;
+  int _playerCount = 2;
+  AuthorisedImage? _selectedImage;
+  bool _micEnabled = true;
+  bool _cameraEnabled = true;
+  bool _speakerEnabled = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _initRenderer();
+  }
+
+  Future<void> _initRenderer() async {
+    await _localRenderer.initialize();
+    if (mounted) {
+      setState(() => _rendererInitialized = true);
+    }
+  }
+
+  Future<void> _startLocalMedia() async {
+    try {
+      final stream = await navigator.mediaDevices.getUserMedia({
+        'audio': true,
+        'video': {
+          'facingMode': 'user',
+        },
+      });
+      _localStream = stream;
+      _localRenderer.srcObject = stream;
+      if (mounted) {
+        setState(() => _mediaError = null);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _mediaError = 'Camera/Mic unavailable: $e');
+      }
+    }
+  }
+
+  Future<void> _stopLocalMedia() async {
+    _localRenderer.srcObject = null;
+    await _localStream?.dispose();
+    _localStream = null;
+  }
+
+  void _toggleMic() {
+    final next = !_micEnabled;
+    for (final track in _localStream?.getAudioTracks() ?? <MediaStreamTrack>[]) {
+      track.enabled = next;
+    }
+    setState(() => _micEnabled = next);
+  }
+
+  void _toggleCamera() {
+    final next = !_cameraEnabled;
+    for (final track in _localStream?.getVideoTracks() ?? <MediaStreamTrack>[]) {
+      track.enabled = next;
+    }
+    setState(() => _cameraEnabled = next);
+  }
+
+  @override
+  void dispose() {
+    _codeController.dispose();
+    _stopLocalMedia();
+    _localRenderer.dispose();
+    super.dispose();
+  }
+
+  void _createRoom() {
+    final code = (100000 + Random().nextInt(900000)).toString();
+    setState(() => _roomCode = code);
+    _startLocalMedia();
+  }
+
+  void _joinRoom() {
+    final code = _codeController.text.trim();
+    if (code.length < 4) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid room code.')),
+      );
+      return;
+    }
+    setState(() => _roomCode = code);
+    _startLocalMedia();
+  }
+
+  Future<void> _pickImage() async {
+    final picked = await widget.galleryService.pickSingleImage();
+    if (picked != null && mounted) {
+      setState(() => _selectedImage = picked);
+    }
+  }
+
+  Future<void> _copyInviteLink() async {
+    final link = 'https://puzzleme.app/join/$_roomCode';
+    await Clipboard.setData(ClipboardData(text: link));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Invite link copied: $link')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Multiplayer')),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: _roomCode == null ? _buildJoinOrCreate() : _buildRoomView(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildJoinOrCreate() {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(Icons.groups_rounded, size: 64, color: AppTheme.electricBlue),
+              const SizedBox(height: 16),
+              const Text(
+                'Play Together',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<int>(
+                value: _playerCount,
+                decoration: const InputDecoration(
+                  labelText: 'Number of Players',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('Single Player (1)')),
+                  DropdownMenuItem(value: 2, child: Text('2 Players')),
+                  DropdownMenuItem(value: 3, child: Text('3 Players')),
+                  DropdownMenuItem(value: 4, child: Text('4 Players')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _playerCount = v);
+                },
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: _createRoom,
+                icon: const Icon(Icons.add_box_rounded),
+                label: const Text('Create Room'),
+              ),
+              const SizedBox(height: 20),
+              TextField(
+                controller: _codeController,
+                decoration: const InputDecoration(
+                  labelText: 'Room Code',
+                  border: OutlineInputBorder(),
+                ),
+                keyboardType: TextInputType.number,
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _joinRoom,
+                icon: const Icon(Icons.login_rounded),
+                label: const Text('Join Room'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRoomView() {
+    final inviteLink = 'https://puzzleme.app/join/$_roomCode';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Room: $_roomCode ($_playerCount P)',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        await _stopLocalMedia();
+                        if (mounted) setState(() => _roomCode = null);
+                      },
+                      child: const Text('Leave'),
+                    ),
+                  ],
+                ),
+                if (_playerCount > 1) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Invite: $inviteLink',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: AppTheme.electricBlue),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: _copyInviteLink,
+                        icon: const Icon(Icons.copy_rounded),
+                        tooltip: 'Copy Invite Link',
+                      ),
+                    ],
+                  ),
+                ],
+                if (_mediaError != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _mediaError!,
+                    style: const TextStyle(color: Colors.orangeAccent, fontSize: 12),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: ListTile(
+            leading: _selectedImage != null && !kIsWeb
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.file(
+                      File(_selectedImage!.path),
+                      width: 44,
+                      height: 44,
+                      fit: BoxFit.cover,
+                    ),
+                  )
+                : const Icon(Icons.image_outlined, color: AppTheme.electricBlue),
+            title: Text(_selectedImage?.name ?? 'Default Puzzle Artwork'),
+            subtitle: const Text('Creator can choose any photo'),
+            trailing: TextButton(
+              onPressed: _pickImage,
+              child: const Text('Choose Image'),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: GridView.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: _playerCount == 1 ? 1 : 2,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1.2,
+            ),
+            itemCount: _playerCount,
+            itemBuilder: (context, i) {
+              final isHost = i == 0;
+              final showLocalVideo =
+                  isHost && _rendererInitialized && _localStream != null && _cameraEnabled;
+              return Card(
+                clipBehavior: Clip.antiAlias,
+                child: showLocalVideo
+                    ? Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          RTCVideoView(
+                            _localRenderer,
+                            mirror: true,
+                            objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                          ),
+                          Positioned(
+                            left: 8,
+                            bottom: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.black54,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${widget.playerName} (You)',
+                                style: const TextStyle(color: Colors.white, fontSize: 12),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              isHost
+                                  ? (_cameraEnabled ? Icons.videocam : Icons.videocam_off)
+                                  : Icons.person_add_alt_1_rounded,
+                              size: 32,
+                              color: isHost ? AppTheme.successGreen : Colors.grey,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              isHost ? '${widget.playerName} (Host)' : 'Invite Player ${i + 1}',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            if (!isHost) ...[
+                              const SizedBox(height: 4),
+                              TextButton.icon(
+                                onPressed: _copyInviteLink,
+                                icon: const Icon(Icons.link, size: 16),
+                                label: const Text('Share Link'),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+              );
+            },
+          ),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton.filledTonal(
+              onPressed: _toggleMic,
+              icon: Icon(_micEnabled ? Icons.mic : Icons.mic_off),
+              tooltip: _micEnabled ? 'Mute Mic' : 'Unmute Mic',
+            ),
+            const SizedBox(width: 12),
+            IconButton.filledTonal(
+              onPressed: _toggleCamera,
+              icon: Icon(_cameraEnabled ? Icons.videocam : Icons.videocam_off),
+              tooltip: _cameraEnabled ? 'Turn Off Camera' : 'Turn On Camera',
+            ),
+            const SizedBox(width: 12),
+            IconButton.filledTonal(
+              onPressed: () => setState(() => _speakerEnabled = !_speakerEnabled),
+              icon: Icon(_speakerEnabled ? Icons.volume_up : Icons.volume_off),
+              tooltip: _speakerEnabled ? 'Mute Audio' : 'Unmute Audio',
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        ElevatedButton.icon(
+          onPressed: () => widget.onStartSharedPuzzle(_selectedImage),
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: const Text('Start Shared Puzzle'),
+        ),
+      ],
+    );
+  }
+}
