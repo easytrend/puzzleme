@@ -32,6 +32,8 @@ class MultiplayerService {
   final ValueNotifier<bool> startRequestedByRemote = ValueNotifier(false);
   final ValueNotifier<bool> gameStarted = ValueNotifier(false);
   final ValueNotifier<bool> gameStopped = ValueNotifier(false);
+  final List<RTCIceCandidate> _pendingCandidates = [];
+  bool _remoteDescriptionSet = false;
 
   Future<void> initRenderers() async {
     await localRenderer.initialize();
@@ -88,6 +90,17 @@ class MultiplayerService {
     _pc = await createPeerConnection({
       'iceServers': [
         {'urls': 'stun:stun.l.google.com:19302'},
+        {'urls': 'stun:stun1.l.google.com:19302'},
+        {
+          'urls': 'turn:openrelay.metered.ca:80',
+          'username': 'openrelayproject',
+          'credential': 'openrelayproject',
+        },
+        {
+          'urls': 'turn:openrelay.metered.ca:443',
+          'username': 'openrelayproject',
+          'credential': 'openrelayproject',
+        },
       ],
     });
 
@@ -134,6 +147,11 @@ class MultiplayerService {
         await _pc!.setRemoteDescription(
           RTCSessionDescription(data['sdp'] as String?, data['type'] as String?),
         );
+        _remoteDescriptionSet = true;
+        for (final c in _pendingCandidates) {
+          await _pc!.addCandidate(c);
+        }
+        _pendingCandidates.clear();
         final answer = await _pc!.createAnswer();
         await _pc!.setLocalDescription(answer);
         _send('answer', {'sdp': answer.sdp, 'type': answer.type});
@@ -143,15 +161,23 @@ class MultiplayerService {
         await _pc?.setRemoteDescription(
           RTCSessionDescription(data['sdp'] as String?, data['type'] as String?),
         );
+        _remoteDescriptionSet = true;
+        for (final c in _pendingCandidates) {
+          await _pc!.addCandidate(c);
+        }
+        _pendingCandidates.clear();
         break;
       case 'ice':
-        await _pc?.addCandidate(
-          RTCIceCandidate(
-            data['candidate'] as String?,
-            data['sdpMid'] as String?,
-            data['sdpMLineIndex'] as int?,
-          ),
+        final candidate = RTCIceCandidate(
+          data['candidate'] as String?,
+          data['sdpMid'] as String?,
+          data['sdpMLineIndex'] as int?,
         );
+        if (_remoteDescriptionSet && _pc != null) {
+          await _pc!.addCandidate(candidate);
+        } else {
+          _pendingCandidates.add(candidate);
+        }
         break;
       case 'start_request':
         startRequestedByRemote.value = true;
