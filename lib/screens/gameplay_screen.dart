@@ -67,6 +67,7 @@ class _GameplayScreenState extends State<GameplayScreen> {
   bool _paused = false;
   bool _cameraOn = true;
   bool _micOn = true;
+  Offset? _cameraOffset;
 
   int get _progressPercent {
     if (_board.isEmpty) return 0;
@@ -389,223 +390,247 @@ class _GameplayScreenState extends State<GameplayScreen> {
                 ),
               ),
             Expanded(
-              child: Stack(
-                children: [
-                  Center(
-                    child: AspectRatio(
-                      aspectRatio: widget.image.width / widget.image.height,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: _paused
-                            ? const Center(
-                                child: Text(
-                                  'PAUSED',
-                                  style: TextStyle(
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.bold,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final imgAspect = widget.image.width / widget.image.height;
+                  final maxW = constraints.maxWidth - 8;
+                  final maxH = constraints.maxHeight - 8;
+                  double boardW = maxW;
+                  double boardH = boardW / imgAspect;
+                  if (boardH > maxH) {
+                    boardH = maxH;
+                    boardW = boardH * imgAspect;
+                  }
+                  final camPos = _cameraOffset ?? Offset(constraints.maxWidth - 120, 8);
+
+                  return Stack(
+                    children: [
+                      Center(
+                        child: SizedBox(
+                          width: boardW,
+                          height: boardH,
+                          child: _paused
+                              ? const Center(
+                                  child: Text(
+                                    'PAUSED',
+                                    style: TextStyle(
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
-                                ),
-                              )
-                            : _showPreview
-                                ? ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: RawImage(
-                                      image: widget.image,
-                                      fit: BoxFit.cover,
-                                    ),
-                                  )
-                                : GridView.builder(
-                                    physics: const NeverScrollableScrollPhysics(),
-                                    gridDelegate:
-                                        SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: gridSize,
-                                      crossAxisSpacing: 3,
-                                      mainAxisSpacing: 3,
-                                      childAspectRatio:
-                                          widget.image.width / widget.image.height,
-                                    ),
-                                    itemCount: _board.length,
-                                    itemBuilder: (context, index) {
-                                      final tile = _board[index];
-                                      final isHinted = _hintMove != null &&
-                                          (_hintMove!.indexA == index ||
-                                              _hintMove!.indexB == index);
-                                      return DragTarget<int>(
-                                        onAcceptWithDetails: (details) {
-                                          _performSwap(details.data, index);
-                                        },
-                                        builder: (context, candidateData, _) {
-                                          return Draggable<int>(
-                                            data: index,
-                                            feedback: SizedBox(
-                                              width: 72,
-                                              height: 72,
-                                              child: Opacity(
-                                                opacity: 0.85,
+                                )
+                              : _showPreview
+                                  ? ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: RawImage(
+                                        image: widget.image,
+                                        fit: BoxFit.contain,
+                                      ),
+                                    )
+                                  : GridView.builder(
+                                      physics: const NeverScrollableScrollPhysics(),
+                                      gridDelegate:
+                                          SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: gridSize,
+                                        crossAxisSpacing: 2,
+                                        mainAxisSpacing: 2,
+                                        childAspectRatio: imgAspect,
+                                      ),
+                                      itemCount: _board.length,
+                                      itemBuilder: (context, index) {
+                                        final tile = _board[index];
+                                        final isHinted = _hintMove != null &&
+                                            (_hintMove!.indexA == index ||
+                                                _hintMove!.indexB == index);
+                                        return DragTarget<int>(
+                                          onAcceptWithDetails: (details) {
+                                            _performSwap(details.data, index);
+                                          },
+                                          builder: (context, candidateData, _) {
+                                            return Draggable<int>(
+                                              data: index,
+                                              feedback: SizedBox(
+                                                width: 72,
+                                                height: 72,
+                                                child: Opacity(
+                                                  opacity: 0.85,
+                                                  child: PuzzleTileWidget(
+                                                    image: widget.image,
+                                                    tile: tile,
+                                                    gridSize: gridSize,
+                                                    isSelected: true,
+                                                    isHinted: false,
+                                                    onTap: () {},
+                                                  ),
+                                                ),
+                                              ),
+                                              childWhenDragging: Opacity(
+                                                opacity: 0.35,
                                                 child: PuzzleTileWidget(
                                                   image: widget.image,
                                                   tile: tile,
                                                   gridSize: gridSize,
-                                                  isSelected: true,
+                                                  isSelected: false,
                                                   isHinted: false,
                                                   onTap: () {},
                                                 ),
                                               ),
-                                            ),
-                                            childWhenDragging: Opacity(
-                                              opacity: 0.35,
                                               child: PuzzleTileWidget(
                                                 image: widget.image,
                                                 tile: tile,
                                                 gridSize: gridSize,
-                                                isSelected: false,
-                                                isHinted: false,
-                                                onTap: () {},
+                                                isSelected: _selectedIndex == index ||
+                                                    candidateData.isNotEmpty,
+                                                isHinted: isHinted,
+                                                onTap: () => _onTileTap(index),
+                                                onDoubleTap: () =>
+                                                    _onTileDoubleTap(index),
                                               ),
-                                            ),
-                                            child: PuzzleTileWidget(
-                                              image: widget.image,
-                                              tile: tile,
-                                              gridSize: gridSize,
-                                              isSelected: _selectedIndex == index ||
-                                                  candidateData.isNotEmpty,
-                                              isHinted: isHinted,
-                                              onTap: () => _onTileTap(index),
-                                              onDoubleTap: () =>
-                                                  _onTileDoubleTap(index),
-                                            ),
-                                          );
-                                        },
-                                      );
-                                    },
-                                  ),
-                      ),
-                    ),
-                  ),
-                  if (widget.showMultiplayerOverlays && _tileActivities.isNotEmpty)
-                    Positioned(
-                      top: 8,
-                      left: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.65),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: _tileActivities
-                              .map(
-                                (a) => Text(
-                                  a,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              )
-                              .toList(),
+                                            );
+                                          },
+                                        );
+                                      },
+                                    ),
                         ),
                       ),
-                    ),
-                  if (widget.showMultiplayerOverlays)
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Container(
-                            width: 112,
-                            height: 84,
-                            clipBehavior: Clip.antiAlias,
+                      if (widget.showMultiplayerOverlays && _tileActivities.isNotEmpty)
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                             decoration: BoxDecoration(
-                              color: Colors.black87,
+                              color: Colors.black.withValues(alpha: 0.65),
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: AppTheme.electricBlue,
-                                width: 1.5,
-                              ),
                             ),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                if (_cameraOn && widget.localVideoRenderer != null)
-                                  RTCVideoView(
-                                    widget.localVideoRenderer!,
-                                    mirror: true,
-                                    objectFit: RTCVideoViewObjectFit
-                                        .RTCVideoViewObjectFitCover,
-                                  )
-                                else
-                                  const Center(
-                                    child: Icon(
-                                      Icons.videocam_off,
-                                      color: Colors.white54,
-                                      size: 26,
-                                    ),
-                                  ),
-                                Positioned(
-                                  top: 4,
-                                  left: 4,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.75),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      '$_progressPercent%',
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: _tileActivities
+                                  .map(
+                                    (a) => Text(
+                                      a,
                                       style: const TextStyle(
-                                        color: AppTheme.successGreen,
+                                        color: Colors.white,
                                         fontSize: 11,
-                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
+                                  )
+                                  .toList(),
+                            ),
+                          ),
+                        ),
+                      if (widget.showMultiplayerOverlays)
+                        Positioned(
+                          left: camPos.dx.clamp(0.0, (constraints.maxWidth - 116).clamp(0.0, 9999.0)),
+                          top: camPos.dy.clamp(0.0, (constraints.maxHeight - 116).clamp(0.0, 9999.0)),
+                          child: GestureDetector(
+                            onPanUpdate: (details) {
+                              setState(() {
+                                _cameraOffset = Offset(
+                                  (camPos.dx + details.delta.dx)
+                                      .clamp(0.0, (constraints.maxWidth - 116).clamp(0.0, 9999.0)),
+                                  (camPos.dy + details.delta.dy)
+                                      .clamp(0.0, (constraints.maxHeight - 116).clamp(0.0, 9999.0)),
+                                );
+                              });
+                            },
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Container(
+                                  width: 112,
+                                  height: 84,
+                                  clipBehavior: Clip.antiAlias,
+                                  decoration: BoxDecoration(
+                                    color: Colors.black87,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: AppTheme.electricBlue,
+                                      width: 1.5,
+                                    ),
                                   ),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      if (_cameraOn && widget.localVideoRenderer != null)
+                                        RTCVideoView(
+                                          widget.localVideoRenderer!,
+                                          mirror: true,
+                                          objectFit: RTCVideoViewObjectFit
+                                              .RTCVideoViewObjectFitCover,
+                                        )
+                                      else
+                                        const Center(
+                                          child: Icon(
+                                            Icons.videocam_off,
+                                            color: Colors.white54,
+                                            size: 26,
+                                          ),
+                                        ),
+                                      Positioned(
+                                        top: 4,
+                                        left: 4,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(alpha: 0.75),
+                                            borderRadius: BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            '$_progressPercent%',
+                                            style: const TextStyle(
+                                              color: AppTheme.successGreen,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    InkWell(
+                                      onTap: _toggleMic,
+                                      child: CircleAvatar(
+                                        radius: 14,
+                                        backgroundColor: Colors.black54,
+                                        child: Icon(
+                                          _micOn ? Icons.mic : Icons.mic_off,
+                                          size: 15,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    InkWell(
+                                      onTap: _toggleCamera,
+                                      child: CircleAvatar(
+                                        radius: 14,
+                                        backgroundColor: Colors.black54,
+                                        child: Icon(
+                                          _cameraOn ? Icons.videocam : Icons.videocam_off,
+                                          size: 15,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              InkWell(
-                                onTap: _toggleMic,
-                                child: CircleAvatar(
-                                  radius: 14,
-                                  backgroundColor: Colors.black54,
-                                  child: Icon(
-                                    _micOn ? Icons.mic : Icons.mic_off,
-                                    size: 15,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              InkWell(
-                                onTap: _toggleCamera,
-                                child: CircleAvatar(
-                                  radius: 14,
-                                  backgroundColor: Colors.black54,
-                                  child: Icon(
-                                    _cameraOn ? Icons.videocam : Icons.videocam_off,
-                                    size: 15,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
             Padding(
