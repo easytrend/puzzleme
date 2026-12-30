@@ -242,7 +242,7 @@ class _GameplayScreenState extends State<GameplayScreen> {
     _persistState();
     widget.multiplayerService?.sendProgress(
       _progressPercent,
-      'Opponent swapped #${indexA + 1} ↔ #${indexB + 1}',
+      'Opponent rotated #${index + 1} 90°',
     );
     _checkCompletionOrLimit();
   }
