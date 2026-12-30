@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../engine/puzzle_engine.dart';
 import '../models/puzzle_models.dart';
+import '../services/multiplayer_service.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
@@ -22,6 +23,7 @@ class GameplayScreen extends StatefulWidget {
     required this.soundService,
     required this.storageService,
     this.initialState,
+    this.multiplayerService,
     this.localVideoRenderer,
     this.localStream,
     this.showMultiplayerOverlays = false,
@@ -40,6 +42,7 @@ class GameplayScreen extends StatefulWidget {
   final SoundService soundService;
   final StorageService storageService;
   final SavedGameState? initialState;
+  final MultiplayerService? multiplayerService;
   final RTCVideoRenderer? localVideoRenderer;
   final MediaStream? localStream;
   final bool showMultiplayerOverlays;
@@ -108,6 +111,21 @@ class _GameplayScreenState extends State<GameplayScreen> {
       _minimumSwaps = PuzzleEngine.computeMinimumSwaps(_board);
     }
     _startTimer();
+    widget.multiplayerService?.gameStopped.addListener(_onRemoteStop);
+    widget.multiplayerService?.remoteProgress.addListener(_onRemoteUpdate);
+    widget.multiplayerService?.remoteActivity.addListener(_onRemoteUpdate);
+    widget.multiplayerService?.remoteConnected.addListener(_onRemoteUpdate);
+  }
+
+  void _onRemoteUpdate() {
+    if (mounted) setState(() {});
+  }
+
+  void _onRemoteStop() {
+    if (widget.multiplayerService?.gameStopped.value == true && mounted) {
+      _timer?.cancel();
+      Navigator.of(context).pop();
+    }
   }
 
   void _startTimer() {
@@ -128,6 +146,10 @@ class _GameplayScreenState extends State<GameplayScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    widget.multiplayerService?.gameStopped.removeListener(_onRemoteStop);
+    widget.multiplayerService?.remoteProgress.removeListener(_onRemoteUpdate);
+    widget.multiplayerService?.remoteActivity.removeListener(_onRemoteUpdate);
+    widget.multiplayerService?.remoteConnected.removeListener(_onRemoteUpdate);
     widget.onStopMultiplayerMedia?.call();
     super.dispose();
   }
@@ -148,10 +170,11 @@ class _GameplayScreenState extends State<GameplayScreen> {
     setState(() => _micOn = next);
   }
 
-  void _stopGame() {
+  Future<void> _stopGame() async {
     _timer?.cancel();
+    await widget.multiplayerService?.sendStopGame();
     widget.onStopMultiplayerMedia?.call();
-    Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _persistState() async {
@@ -198,6 +221,10 @@ class _GameplayScreenState extends State<GameplayScreen> {
       if (_tileActivities.length > 3) _tileActivities.removeLast();
     });
     _persistState();
+    widget.multiplayerService?.sendProgress(
+      _progressPercent,
+      'Opponent swapped #${indexA + 1} ↔ #${indexB + 1}',
+    );
     _checkCompletionOrLimit();
   }
 
@@ -213,6 +240,10 @@ class _GameplayScreenState extends State<GameplayScreen> {
       if (_tileActivities.length > 3) _tileActivities.removeLast();
     });
     _persistState();
+    widget.multiplayerService?.sendProgress(
+      _progressPercent,
+      'Opponent swapped #${indexA + 1} ↔ #${indexB + 1}',
+    );
     _checkCompletionOrLimit();
   }
 
@@ -553,7 +584,13 @@ class _GameplayScreenState extends State<GameplayScreen> {
                                   child: Stack(
                                     fit: StackFit.expand,
                                     children: [
-                                      if (_cameraOn && widget.localVideoRenderer != null)
+                                      if (widget.multiplayerService?.remoteConnected.value == true)
+                                        RTCVideoView(
+                                          widget.multiplayerService!.remoteRenderer,
+                                          objectFit: RTCVideoViewObjectFit
+                                              .RTCVideoViewObjectFitCover,
+                                        )
+                                      else if (_cameraOn && widget.localVideoRenderer != null)
                                         RTCVideoView(
                                           widget.localVideoRenderer!,
                                           mirror: true,
@@ -581,7 +618,9 @@ class _GameplayScreenState extends State<GameplayScreen> {
                                             borderRadius: BorderRadius.circular(6),
                                           ),
                                           child: Text(
-                                            '$_progressPercent%',
+                                            widget.multiplayerService?.remoteConnected.value == true
+                                                ? '${widget.multiplayerService!.remoteProgress.value}%'
+                                                : '$_progressPercent%',
                                             style: const TextStyle(
                                               color: AppTheme.successGreen,
                                               fontSize: 11,

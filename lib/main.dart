@@ -1,7 +1,9 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'models/puzzle_models.dart';
+import 'services/multiplayer_service.dart';
 import 'screens/completion_screen.dart';
 import 'screens/gallery_screen.dart';
 import 'screens/gameplay_screen.dart';
@@ -15,8 +17,14 @@ import 'services/sound_service.dart';
 import 'services/storage_service.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (MultiplayerService.isConfigured) {
+    await Supabase.initialize(
+      url: const String.fromEnvironment('SUPABASE_URL'),
+      anonKey: const String.fromEnvironment('SUPABASE_ANON_KEY'),
+    );
+  }
   runApp(const PicSwapApp());
 }
 
@@ -256,6 +264,7 @@ class _PicSwapAppState extends State<PicSwapApp> {
     required GameMode mode,
     AuthorisedImage? selectedImage,
     bool showMultiplayerOverlays = false,
+    MultiplayerService? multiplayerService,
     RTCVideoRenderer? localVideoRenderer,
     MediaStream? localStream,
     VoidCallback? onStopMultiplayerMedia,
@@ -295,6 +304,7 @@ class _PicSwapAppState extends State<PicSwapApp> {
       difficulty: difficulty,
       mode: mode,
       showMultiplayerOverlays: showMultiplayerOverlays,
+      multiplayerService: multiplayerService,
       localVideoRenderer: localVideoRenderer,
       localStream: localStream,
       onStopMultiplayerMedia: onStopMultiplayerMedia,
@@ -311,6 +321,7 @@ class _PicSwapAppState extends State<PicSwapApp> {
     required GameMode mode,
     SavedGameState? initialState,
     bool showMultiplayerOverlays = false,
+    MultiplayerService? multiplayerService,
     RTCVideoRenderer? localVideoRenderer,
     MediaStream? localStream,
     VoidCallback? onStopMultiplayerMedia,
@@ -329,6 +340,7 @@ class _PicSwapAppState extends State<PicSwapApp> {
           storageService: _storage,
           initialState: initialState,
           showMultiplayerOverlays: showMultiplayerOverlays,
+          multiplayerService: multiplayerService,
           localVideoRenderer: localVideoRenderer,
           localStream: localStream,
           onStopMultiplayerMedia: onStopMultiplayerMedia,
@@ -430,6 +442,7 @@ class _PicSwapAppState extends State<PicSwapApp> {
               mode: GameMode.classic,
               selectedImage: payload.image,
               showMultiplayerOverlays: true,
+              multiplayerService: payload.service,
               localVideoRenderer: payload.renderer,
               localStream: payload.stream,
               onStopMultiplayerMedia: payload.stopMedia,

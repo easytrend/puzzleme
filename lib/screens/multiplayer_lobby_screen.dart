@@ -6,17 +6,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../models/puzzle_models.dart';
 import '../services/gallery_service.dart';
+import '../services/multiplayer_service.dart';
 import '../theme/app_theme.dart';
 
 class MultiplayerStartPayload {
   const MultiplayerStartPayload({
     required this.image,
+    required this.service,
     required this.renderer,
     required this.stream,
     required this.stopMedia,
   });
 
   final AuthorisedImage? image;
+  final MultiplayerService? service;
   final RTCVideoRenderer? renderer;
   final MediaStream? stream;
   final VoidCallback stopMedia;
@@ -42,6 +45,7 @@ class MultiplayerLobbyScreen extends StatefulWidget {
 
 class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
   final TextEditingController _codeController = TextEditingController();
+  MultiplayerService? _service;
   final RTCVideoRenderer _localRenderer = RTCVideoRenderer();
 
   MediaStream? _localStream;
@@ -65,8 +69,58 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
     if (widget.initialRoomCode != null && widget.initialRoomCode!.isNotEmpty) {
       _roomCode = widget.initialRoomCode;
       _isHost = false;
-      _startLocalMedia();
+      _startRoomSession();
     }
+  }
+
+  Future<void> _startRoomSession() async {
+    _service = MultiplayerService(
+      roomCode: _roomCode!,
+      isHost: _isHost,
+      playerName: widget.playerName,
+    );
+    await _service!.initRenderers();
+    final err = await _service!.startLocalMedia();
+    if (err != null && mounted) {
+      setState(() => _mediaError = err);
+    }
+    _service!.gameStarted.addListener(_onRemoteGameStarted);
+    _service!.startRequestedByRemote.addListener(_onRemoteStartRequest);
+    await _service!.connectSignaling();
+    if (mounted) setState(() {});
+  }
+
+  void _onRemoteStartRequest() {
+    if (mounted) setState(() {});
+  }
+
+  void _onRemoteGameStarted() {
+    if (_service?.gameStarted.value == true && mounted && !_handedOffToGame) {
+      _launchIntoGame();
+    }
+  }
+
+  void _launchIntoGame() {
+    if (_selectedImage == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please choose an image from your device first.')),
+      );
+      return;
+    }
+    _handedOffToGame = true;
+    widget.onStartSharedPuzzle(
+      MultiplayerStartPayload(
+        image: _selectedImage,
+        service: _service,
+        renderer: _service?.localRenderer ?? (_rendererInitialized ? _localRenderer : null),
+        stream: _service?.localStream ?? _localStream,
+        stopMedia: () {
+          _service?.dispose();
+          _stopLocalMedia();
+          _localRenderer.dispose();
+        },
+      ),
+    );
   }
 
   Future<void> _initRenderer() async {
@@ -140,7 +194,7 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
       _roomCode = code;
       _isHost = true;
     });
-    _startLocalMedia();
+    _startRoomSession();
   }
 
   void _joinRoom() {
@@ -155,7 +209,7 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
       _roomCode = code;
       _isHost = false;
     });
-    _startLocalMedia();
+    _startRoomSession();
   }
 
   Future<void> _pickImage() async {
@@ -435,13 +489,35 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
           ],
         ),
         const SizedBox(height: 10),
-        if (_localReady && _playerCount > 1)
+        if (_service?.startRequestedByRemote.value == true)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.successGreen,
+                foregroundColor: Colors.black,
+              ),
+              onPressed: () {
+                if (_selectedImage == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Choose your image first to accept!')),
+                  );
+                  return;
+                }
+                _service?.sendStartAccept();
+                _launchIntoGame();
+              },
+              icon: const Icon(Icons.check_circle),
+              label: const Text('Opponent Ready — Accept & Start Together'),
+            ),
+          )
+        else if (_localReady && _playerCount > 1)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
             child: Text(
-              'You are Ready! Waiting for other player(s) to click Start...',
+              'You are Ready! Waiting for other player(s) to Accept & Start...',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppTheme.goldAccent,
                 fontWeight: FontWeight.w600,
               ),
@@ -459,26 +535,16 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
             }
             if (_playerCount > 1 && !_localReady) {
               setState(() => _localReady = true);
+              _service?.sendStartRequest();
               return;
             }
-            _handedOffToGame = true;
-            widget.onStartSharedPuzzle(
-              MultiplayerStartPayload(
-                image: _selectedImage,
-                renderer: _rendererInitialized ? _localRenderer : null,
-                stream: _localStream,
-                stopMedia: () {
-                  _stopLocalMedia();
-                  _localRenderer.dispose();
-                },
-              ),
-            );
+            _launchIntoGame();
           },
           icon: Icon(_localReady ? Icons.hourglass_top : Icons.play_arrow_rounded),
           label: Text(
             _playerCount > 1 && !_localReady
                 ? 'Ready / Start'
-                : (_localReady ? 'Start Now (Syncing...)' : 'Start Shared Puzzle'),
+                : (_localReady ? 'Start Now' : 'Start Shared Puzzle'),
           ),
         ),
       ],
