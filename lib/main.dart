@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'models/puzzle_models.dart';
 import 'screens/completion_screen.dart';
 import 'screens/gallery_screen.dart';
@@ -255,6 +256,9 @@ class _PicSwapAppState extends State<PicSwapApp> {
     required GameMode mode,
     AuthorisedImage? selectedImage,
     bool showMultiplayerOverlays = false,
+    RTCVideoRenderer? localVideoRenderer,
+    MediaStream? localStream,
+    VoidCallback? onStopMultiplayerMedia,
   }) async {
     var candidate = selectedImage ??
         (_images.isNotEmpty ? _gallery.pickRandomImage(_images) : null);
@@ -291,6 +295,9 @@ class _PicSwapAppState extends State<PicSwapApp> {
       difficulty: difficulty,
       mode: mode,
       showMultiplayerOverlays: showMultiplayerOverlays,
+      localVideoRenderer: localVideoRenderer,
+      localStream: localStream,
+      onStopMultiplayerMedia: onStopMultiplayerMedia,
     );
   }
 
@@ -304,6 +311,9 @@ class _PicSwapAppState extends State<PicSwapApp> {
     required GameMode mode,
     SavedGameState? initialState,
     bool showMultiplayerOverlays = false,
+    RTCVideoRenderer? localVideoRenderer,
+    MediaStream? localStream,
+    VoidCallback? onStopMultiplayerMedia,
   }) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -319,6 +329,9 @@ class _PicSwapAppState extends State<PicSwapApp> {
           storageService: _storage,
           initialState: initialState,
           showMultiplayerOverlays: showMultiplayerOverlays,
+          localVideoRenderer: localVideoRenderer,
+          localStream: localStream,
+          onStopMultiplayerMedia: onStopMultiplayerMedia,
           onCoinsChanged: (newCoins) async {
             final updated = _profile.copyWith(coins: newCoins);
             await _storage.saveProfile(updated);
@@ -409,14 +422,17 @@ class _PicSwapAppState extends State<PicSwapApp> {
           playerName: _profile.displayName,
           galleryService: _gallery,
           initialRoomCode: initialRoomCode,
-          onStartSharedPuzzle: (selectedImage) {
+          onStartSharedPuzzle: (payload) {
             Navigator.of(mpCtx).pop();
             _launchPuzzle(
               context,
               difficulty: _settings.defaultDifficulty,
               mode: GameMode.classic,
-              selectedImage: selectedImage,
+              selectedImage: payload.image,
               showMultiplayerOverlays: true,
+              localVideoRenderer: payload.renderer,
+              localStream: payload.stream,
+              onStopMultiplayerMedia: payload.stopMedia,
             );
           },
         ),

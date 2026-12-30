@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../engine/puzzle_engine.dart';
 import '../models/puzzle_models.dart';
 import '../services/sound_service.dart';
@@ -22,7 +23,9 @@ class GameplayScreen extends StatefulWidget {
     required this.storageService,
     this.initialState,
     this.localVideoRenderer,
+    this.localStream,
     this.showMultiplayerOverlays = false,
+    this.onStopMultiplayerMedia,
     required this.onCoinsChanged,
     required this.onCompleted,
   });
@@ -37,8 +40,10 @@ class GameplayScreen extends StatefulWidget {
   final SoundService soundService;
   final StorageService storageService;
   final SavedGameState? initialState;
-  final dynamic localVideoRenderer;
+  final RTCVideoRenderer? localVideoRenderer;
+  final MediaStream? localStream;
   final bool showMultiplayerOverlays;
+  final VoidCallback? onStopMultiplayerMedia;
   final ValueChanged<int> onCoinsChanged;
   final void Function(PuzzleResult result, ui.Image image) onCompleted;
 
@@ -60,6 +65,19 @@ class _GameplayScreenState extends State<GameplayScreen> {
   SwapMove? _hintMove;
   bool _showPreview = false;
   bool _paused = false;
+  bool _cameraOn = true;
+  bool _micOn = true;
+
+  int get _progressPercent {
+    if (_board.isEmpty) return 0;
+    var correct = 0;
+    for (var i = 0; i < _board.length; i++) {
+      if (_board[i].correctIndex == i && _board[i].rotationQuarters == 0) {
+        correct++;
+      }
+    }
+    return ((correct / _board.length) * 100).round();
+  }
 
   final List<SwapMove> _undoStack = [];
   final List<SwapMove> _redoStack = [];
@@ -109,7 +127,30 @@ class _GameplayScreenState extends State<GameplayScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    widget.onStopMultiplayerMedia?.call();
     super.dispose();
+  }
+
+  void _toggleCamera() {
+    final next = !_cameraOn;
+    for (final t in widget.localStream?.getVideoTracks() ?? <MediaStreamTrack>[]) {
+      t.enabled = next;
+    }
+    setState(() => _cameraOn = next);
+  }
+
+  void _toggleMic() {
+    final next = !_micOn;
+    for (final t in widget.localStream?.getAudioTracks() ?? <MediaStreamTrack>[]) {
+      t.enabled = next;
+    }
+    setState(() => _micOn = next);
+  }
+
+  void _stopGame() {
+    _timer?.cancel();
+    widget.onStopMultiplayerMedia?.call();
+    Navigator.of(context).pop();
   }
 
   Future<void> _persistState() async {
@@ -314,6 +355,11 @@ class _GameplayScreenState extends State<GameplayScreen> {
             onPressed: () => setState(() => _paused = !_paused),
             tooltip: _paused ? 'Resume' : 'Pause',
           ),
+          IconButton(
+            icon: const Icon(Icons.stop_circle_outlined, color: Colors.redAccent),
+            onPressed: _stopGame,
+            tooltip: 'Stop Game',
+          ),
         ],
       ),
       body: SafeArea(
@@ -467,17 +513,96 @@ class _GameplayScreenState extends State<GameplayScreen> {
                     Positioned(
                       top: 8,
                       right: 8,
-                      child: Container(
-                        width: 88,
-                        height: 66,
-                        decoration: BoxDecoration(
-                          color: Colors.black87,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppTheme.electricBlue, width: 1.5),
-                        ),
-                        child: const Center(
-                          child: Icon(Icons.videocam, color: AppTheme.successGreen, size: 24),
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Container(
+                            width: 112,
+                            height: 84,
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              color: Colors.black87,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppTheme.electricBlue,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (_cameraOn && widget.localVideoRenderer != null)
+                                  RTCVideoView(
+                                    widget.localVideoRenderer!,
+                                    mirror: true,
+                                    objectFit: RTCVideoViewObjectFit
+                                        .RTCVideoViewObjectFitCover,
+                                  )
+                                else
+                                  const Center(
+                                    child: Icon(
+                                      Icons.videocam_off,
+                                      color: Colors.white54,
+                                      size: 26,
+                                    ),
+                                  ),
+                                Positioned(
+                                  top: 4,
+                                  left: 4,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.75),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      '$_progressPercent%',
+                                      style: const TextStyle(
+                                        color: AppTheme.successGreen,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InkWell(
+                                onTap: _toggleMic,
+                                child: CircleAvatar(
+                                  radius: 14,
+                                  backgroundColor: Colors.black54,
+                                  child: Icon(
+                                    _micOn ? Icons.mic : Icons.mic_off,
+                                    size: 15,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              InkWell(
+                                onTap: _toggleCamera,
+                                child: CircleAvatar(
+                                  radius: 14,
+                                  backgroundColor: Colors.black54,
+                                  child: Icon(
+                                    _cameraOn ? Icons.videocam : Icons.videocam_off,
+                                    size: 15,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                 ],

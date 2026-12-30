@@ -8,6 +8,20 @@ import '../models/puzzle_models.dart';
 import '../services/gallery_service.dart';
 import '../theme/app_theme.dart';
 
+class MultiplayerStartPayload {
+  const MultiplayerStartPayload({
+    required this.image,
+    required this.renderer,
+    required this.stream,
+    required this.stopMedia,
+  });
+
+  final AuthorisedImage? image;
+  final RTCVideoRenderer? renderer;
+  final MediaStream? stream;
+  final VoidCallback stopMedia;
+}
+
 class MultiplayerLobbyScreen extends StatefulWidget {
   const MultiplayerLobbyScreen({
     super.key,
@@ -19,7 +33,7 @@ class MultiplayerLobbyScreen extends StatefulWidget {
 
   final String playerName;
   final GalleryService galleryService;
-  final ValueChanged<AuthorisedImage?> onStartSharedPuzzle;
+  final ValueChanged<MultiplayerStartPayload> onStartSharedPuzzle;
   final String? initialRoomCode;
 
   @override
@@ -41,6 +55,8 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
   bool _micEnabled = true;
   bool _cameraEnabled = true;
   bool _speakerEnabled = true;
+  bool _localReady = false;
+  bool _handedOffToGame = false;
 
   @override
   void initState() {
@@ -70,6 +86,8 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
         },
         'video': {
           'facingMode': 'user',
+          'width': {'ideal': 3840},
+          'height': {'ideal': 2160},
         },
       });
       _localStream = stream;
@@ -109,8 +127,10 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
   @override
   void dispose() {
     _codeController.dispose();
-    _stopLocalMedia();
-    _localRenderer.dispose();
+    if (!_handedOffToGame) {
+      _stopLocalMedia();
+      _localRenderer.dispose();
+    }
     super.dispose();
   }
 
@@ -415,6 +435,18 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
           ],
         ),
         const SizedBox(height: 10),
+        if (_localReady && _playerCount > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'You are Ready! Waiting for other player(s) to click Start...',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppTheme.goldAccent,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
         ElevatedButton.icon(
           onPressed: () {
             if (_selectedImage == null) {
@@ -425,10 +457,29 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
               );
               return;
             }
-            widget.onStartSharedPuzzle(_selectedImage);
+            if (_playerCount > 1 && !_localReady) {
+              setState(() => _localReady = true);
+              return;
+            }
+            _handedOffToGame = true;
+            widget.onStartSharedPuzzle(
+              MultiplayerStartPayload(
+                image: _selectedImage,
+                renderer: _rendererInitialized ? _localRenderer : null,
+                stream: _localStream,
+                stopMedia: () {
+                  _stopLocalMedia();
+                  _localRenderer.dispose();
+                },
+              ),
+            );
           },
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: const Text('Start Shared Puzzle'),
+          icon: Icon(_localReady ? Icons.hourglass_top : Icons.play_arrow_rounded),
+          label: Text(
+            _playerCount > 1 && !_localReady
+                ? 'Ready / Start'
+                : (_localReady ? 'Start Now (Syncing...)' : 'Start Shared Puzzle'),
+          ),
         ),
       ],
     );
