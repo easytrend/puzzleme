@@ -86,8 +86,8 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
         },
         'video': {
           'facingMode': 'user',
-          'width': {'ideal': 3840},
-          'height': {'ideal': 2160},
+          'width': {'ideal': 1920},
+          'height': {'ideal': 1080},
         },
       });
       _localStream = stream;
