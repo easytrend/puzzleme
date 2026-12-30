@@ -62,11 +62,24 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
   bool _localReady = false;
   bool _handedOffToGame = false;
 
+  static final Set<String> _expiredRooms = {};
+
   @override
   void initState() {
     super.initState();
     _initRenderer();
     if (widget.initialRoomCode != null && widget.initialRoomCode!.isNotEmpty) {
+      if (_expiredRooms.contains(widget.initialRoomCode)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('This game link has expired.')),
+            );
+            Navigator.of(context).pop();
+          }
+        });
+        return;
+      }
       _roomCode = widget.initialRoomCode;
       _isHost = false;
       _startRoomSession();
@@ -116,6 +129,7 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
         renderer: _service?.localRenderer ?? (_rendererInitialized ? _localRenderer : null),
         stream: _service?.localStream ?? _localStream,
         stopMedia: () {
+          if (_roomCode != null) _expiredRooms.add(_roomCode!);
           _service?.dispose();
           _stopLocalMedia();
           _localRenderer.dispose();
