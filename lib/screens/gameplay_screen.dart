@@ -112,9 +112,8 @@ class _GameplayScreenState extends State<GameplayScreen> {
     }
     _startTimer();
     widget.multiplayerService?.gameStopped.addListener(_onRemoteStop);
-    widget.multiplayerService?.remoteProgress.addListener(_onRemoteUpdate);
+    widget.multiplayerService?.peersVersion.addListener(_onRemoteUpdate);
     widget.multiplayerService?.remoteActivity.addListener(_onRemoteUpdate);
-    widget.multiplayerService?.remoteConnected.addListener(_onRemoteUpdate);
   }
 
   void _onRemoteUpdate() {
@@ -147,9 +146,8 @@ class _GameplayScreenState extends State<GameplayScreen> {
   void dispose() {
     _timer?.cancel();
     widget.multiplayerService?.gameStopped.removeListener(_onRemoteStop);
-    widget.multiplayerService?.remoteProgress.removeListener(_onRemoteUpdate);
+    widget.multiplayerService?.peersVersion.removeListener(_onRemoteUpdate);
     widget.multiplayerService?.remoteActivity.removeListener(_onRemoteUpdate);
-    widget.multiplayerService?.remoteConnected.removeListener(_onRemoteUpdate);
     widget.onStopMultiplayerMedia?.call();
     super.dispose();
   }
@@ -584,11 +582,49 @@ class _GameplayScreenState extends State<GameplayScreen> {
                                   child: Stack(
                                     fit: StackFit.expand,
                                     children: [
-                                      if (widget.multiplayerService?.remoteConnected.value == true)
-                                        RTCVideoView(
-                                          widget.multiplayerService!.remoteRenderer,
-                                          objectFit: RTCVideoViewObjectFit
-                                              .RTCVideoViewObjectFitCover,
+                                      if (widget.multiplayerService?.hasRemotePeers == true)
+                                        Row(
+                                          children: widget.multiplayerService!.remotePeers
+                                              .take(3)
+                                              .map(
+                                                (p) => Expanded(
+                                                  child: Stack(
+                                                    fit: StackFit.expand,
+                                                    children: [
+                                                      RTCVideoView(
+                                                        p.renderer,
+                                                        objectFit: RTCVideoViewObjectFit
+                                                            .RTCVideoViewObjectFitCover,
+                                                      ),
+                                                      Positioned(
+                                                        top: 4,
+                                                        left: 4,
+                                                        child: Container(
+                                                          padding: const EdgeInsets.symmetric(
+                                                            horizontal: 5,
+                                                            vertical: 2,
+                                                          ),
+                                                          decoration: BoxDecoration(
+                                                            color: Colors.black
+                                                                .withValues(alpha: 0.75),
+                                                            borderRadius:
+                                                                BorderRadius.circular(6),
+                                                          ),
+                                                          child: Text(
+                                                            '${p.progress}%',
+                                                            style: const TextStyle(
+                                                              color: AppTheme.successGreen,
+                                                              fontSize: 10,
+                                                              fontWeight: FontWeight.bold,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              )
+                                              .toList(),
                                         )
                                       else if (_cameraOn && widget.localVideoRenderer != null)
                                         RTCVideoView(
@@ -605,30 +641,29 @@ class _GameplayScreenState extends State<GameplayScreen> {
                                             size: 26,
                                           ),
                                         ),
-                                      Positioned(
-                                        top: 4,
-                                        left: 4,
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.black.withValues(alpha: 0.75),
-                                            borderRadius: BorderRadius.circular(6),
-                                          ),
-                                          child: Text(
-                                            widget.multiplayerService?.remoteConnected.value == true
-                                                ? '${widget.multiplayerService!.remoteProgress.value}%'
-                                                : '$_progressPercent%',
-                                            style: const TextStyle(
-                                              color: AppTheme.successGreen,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
+                                      if (widget.multiplayerService?.hasRemotePeers != true)
+                                        Positioned(
+                                          top: 4,
+                                          left: 4,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.black.withValues(alpha: 0.75),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              '$_progressPercent%',
+                                              style: const TextStyle(
+                                                color: AppTheme.successGreen,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
                                     ],
                                   ),
                                 ),

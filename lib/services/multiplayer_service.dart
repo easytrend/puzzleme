@@ -1,18 +1,35 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+class RemotePeerState {
+  RemotePeerState({
+    required this.peerId,
+    required this.name,
+    required this.renderer,
+  });
+
+  final String peerId;
+  final String name;
+  final RTCVideoRenderer renderer;
+  int progress = 0;
+  bool hasVideo = false;
+}
 
 class MultiplayerService {
   MultiplayerService({
     required this.roomCode,
     required this.isHost,
     required this.playerName,
-  });
+  }) : peerId =
+            '${DateTime.now().microsecondsSinceEpoch}_${Random().nextInt(9999)}';
 
   final String roomCode;
   final bool isHost;
   final String playerName;
+  final String peerId;
 
   static bool get isConfigured {
     const url = String.fromEnvironment('SUPABASE_URL');
@@ -21,23 +38,25 @@ class MultiplayerService {
   }
 
   RealtimeChannel? _channel;
-  RTCPeerConnection? _pc;
   MediaStream? localStream;
   final RTCVideoRenderer localRenderer = RTCVideoRenderer();
-  final RTCVideoRenderer remoteRenderer = RTCVideoRenderer();
 
-  final ValueNotifier<bool> remoteConnected = ValueNotifier(false);
-  final ValueNotifier<int> remoteProgress = ValueNotifier(0);
+  final Map<String, RTCPeerConnection> _pcs = {};
+  final Map<String, RemotePeerState> _peers = {};
+  final Map<String, List<RTCIceCandidate>> _pendingCandidates = {};
+  final Map<String, bool> _remoteDescSet = {};
+
+  final ValueNotifier<int> peersVersion = ValueNotifier(0);
   final ValueNotifier<String?> remoteActivity = ValueNotifier(null);
   final ValueNotifier<bool> startRequestedByRemote = ValueNotifier(false);
   final ValueNotifier<bool> gameStarted = ValueNotifier(false);
   final ValueNotifier<bool> gameStopped = ValueNotifier(false);
-  final List<RTCIceCandidate> _pendingCandidates = [];
-  bool _remoteDescriptionSet = false;
+
+  List<RemotePeerState> get remotePeers => _peers.values.toList();
+  bool get hasRemotePeers => _peers.isNotEmpty;
 
   Future<void> initRenderers() async {
     await localRenderer.initialize();
-    await remoteRenderer.initialize();
   }
 
   Future<String?> startLocalMedia() async {
@@ -77,17 +96,23 @@ class MultiplayerService {
         )
         .subscribe((status, [_]) async {
       if (status == RealtimeSubscribeStatus.subscribed) {
-        await _createPeerConnection();
-        if (!isHost) {
-          _send('peer_joined', {'name': playerName});
-        }
+        _send('peer_joined', {'name': playerName});
       }
     });
   }
 
-  Future<void> _createPeerConnection() async {
-    if (_pc != null) return;
-    _pc = await createPeerConnection({
+  Future<RTCPeerConnection> _getOrCreatePc(String remoteId, String remoteName) async {
+    if (_pcs.containsKey(remoteId)) return _pcs[remoteId]!;
+
+    final renderer = RTCVideoRenderer();
+    await renderer.initialize();
+    _peers[remoteId] = RemotePeerState(
+      peerId: remoteId,
+      name: remoteName,
+      renderer: renderer,
+    );
+
+    final pc = await createPeerConnection({
       'iceServers': [
         {'urls': 'stun:stun.l.google.com:19302'},
         {'urls': 'stun:stun1.l.google.com:19302'},
@@ -106,66 +131,86 @@ class MultiplayerService {
 
     if (localStream != null) {
       for (final track in localStream!.getTracks()) {
-        await _pc!.addTrack(track, localStream!);
+        await pc.addTrack(track, localStream!);
       }
     }
 
-    _pc!.onTrack = (RTCTrackEvent event) {
+    pc.onTrack = (RTCTrackEvent event) {
       if (event.streams.isNotEmpty) {
-        remoteRenderer.srcObject = event.streams.first;
-        remoteConnected.value = true;
+        _peers[remoteId]?.renderer.srcObject = event.streams.first;
+        _peers[remoteId]?.hasVideo = true;
+        peersVersion.value++;
       }
     };
 
-    _pc!.onIceCandidate = (RTCIceCandidate candidate) {
+    pc.onIceCandidate = (RTCIceCandidate candidate) {
       if (candidate.candidate != null) {
         _send('ice', {
+          'to': remoteId,
           'candidate': candidate.candidate,
           'sdpMid': candidate.sdpMid,
           'sdpMLineIndex': candidate.sdpMLineIndex,
         });
       }
     };
+
+    _pcs[remoteId] = pc;
+    peersVersion.value++;
+    return pc;
   }
 
   Future<void> _handleSignal(Map<String, dynamic> payload) async {
     final type = payload['type'] as String?;
+    final fromId = payload['from'] as String?;
     final data = payload['data'] as Map<String, dynamic>? ?? {};
+    final toId = data['to'] as String?;
+
+    if (fromId == null || fromId == peerId) return;
+    if (toId != null && toId != peerId) return;
 
     switch (type) {
       case 'peer_joined':
-        remoteConnected.value = true;
-        if (isHost) {
-          await _createPeerConnection();
-          final offer = await _pc!.createOffer();
-          await _pc!.setLocalDescription(offer);
-          _send('offer', {'sdp': offer.sdp, 'type': offer.type});
-        }
+        final remoteName = data['name'] as String? ?? 'Player';
+        final pc = await _getOrCreatePc(fromId, remoteName);
+        final offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        _send('offer', {
+          'to': fromId,
+          'name': playerName,
+          'sdp': offer.sdp,
+          'type': offer.type,
+        });
         break;
       case 'offer':
-        await _createPeerConnection();
-        await _pc!.setRemoteDescription(
+        final remoteName = data['name'] as String? ?? 'Player';
+        final pc = await _getOrCreatePc(fromId, remoteName);
+        await pc.setRemoteDescription(
           RTCSessionDescription(data['sdp'] as String?, data['type'] as String?),
         );
-        _remoteDescriptionSet = true;
-        for (final c in _pendingCandidates) {
-          await _pc!.addCandidate(c);
+        _remoteDescSet[fromId] = true;
+        for (final c in _pendingCandidates[fromId] ?? <RTCIceCandidate>[]) {
+          await pc.addCandidate(c);
         }
-        _pendingCandidates.clear();
-        final answer = await _pc!.createAnswer();
-        await _pc!.setLocalDescription(answer);
-        _send('answer', {'sdp': answer.sdp, 'type': answer.type});
-        remoteConnected.value = true;
+        _pendingCandidates.remove(fromId);
+        final answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        _send('answer', {
+          'to': fromId,
+          'sdp': answer.sdp,
+          'type': answer.type,
+        });
         break;
       case 'answer':
-        await _pc?.setRemoteDescription(
+        final pc = _pcs[fromId];
+        if (pc == null) return;
+        await pc.setRemoteDescription(
           RTCSessionDescription(data['sdp'] as String?, data['type'] as String?),
         );
-        _remoteDescriptionSet = true;
-        for (final c in _pendingCandidates) {
-          await _pc!.addCandidate(c);
+        _remoteDescSet[fromId] = true;
+        for (final c in _pendingCandidates[fromId] ?? <RTCIceCandidate>[]) {
+          await pc.addCandidate(c);
         }
-        _pendingCandidates.clear();
+        _pendingCandidates.remove(fromId);
         break;
       case 'ice':
         final candidate = RTCIceCandidate(
@@ -173,10 +218,10 @@ class MultiplayerService {
           data['sdpMid'] as String?,
           data['sdpMLineIndex'] as int?,
         );
-        if (_remoteDescriptionSet && _pc != null) {
-          await _pc!.addCandidate(candidate);
+        if (_remoteDescSet[fromId] == true && _pcs[fromId] != null) {
+          await _pcs[fromId]!.addCandidate(candidate);
         } else {
-          _pendingCandidates.add(candidate);
+          _pendingCandidates.putIfAbsent(fromId, () => []).add(candidate);
         }
         break;
       case 'start_request':
@@ -186,7 +231,11 @@ class MultiplayerService {
         gameStarted.value = true;
         break;
       case 'progress':
-        remoteProgress.value = data['percent'] as int? ?? 0;
+        final peer = _peers[fromId];
+        if (peer != null) {
+          peer.progress = data['percent'] as int? ?? 0;
+          peersVersion.value++;
+        }
         final act = data['activity'] as String?;
         if (act != null) remoteActivity.value = act;
         break;
@@ -200,7 +249,7 @@ class MultiplayerService {
   void _send(String type, Map<String, dynamic> data) {
     _channel?.sendBroadcastMessage(
       event: 'signal',
-      payload: {'type': type, 'data': data},
+      payload: {'type': type, 'from': peerId, 'data': data},
     );
   }
 
@@ -236,13 +285,18 @@ class MultiplayerService {
   Future<void> dispose() async {
     await _channel?.unsubscribe();
     _channel = null;
-    await _pc?.close();
-    _pc = null;
+    for (final pc in _pcs.values) {
+      await pc.close();
+    }
+    _pcs.clear();
+    for (final peer in _peers.values) {
+      peer.renderer.srcObject = null;
+      await peer.renderer.dispose();
+    }
+    _peers.clear();
     localRenderer.srcObject = null;
-    remoteRenderer.srcObject = null;
     await localStream?.dispose();
     localStream = null;
     await localRenderer.dispose();
-    await remoteRenderer.dispose();
   }
 }

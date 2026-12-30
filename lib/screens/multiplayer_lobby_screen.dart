@@ -86,6 +86,7 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
     }
     _service!.gameStarted.addListener(_onRemoteGameStarted);
     _service!.startRequestedByRemote.addListener(_onRemoteStartRequest);
+    _service!.peersVersion.addListener(_onRemoteStartRequest);
     await _service!.connectSignaling();
     if (mounted) setState(() {});
   }
@@ -400,20 +401,26 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
             itemBuilder: (context, i) {
               final localSlotIndex = _isHost ? 0 : 1;
               final isLocalPlayer = i == localSlotIndex;
+              final remotePeers = _service?.remotePeers ?? [];
+              final remoteIdx = i < localSlotIndex ? i : i - 1;
+              final remotePeer = (!isLocalPlayer && remoteIdx < remotePeers.length)
+                  ? remotePeers[remoteIdx]
+                  : null;
               final showLocalVideo =
                   isLocalPlayer && _rendererInitialized && _localStream != null && _cameraEnabled;
+              final showRemoteVideo = remotePeer != null && remotePeer.hasVideo;
               final slotLabel = isLocalPlayer
                   ? '${widget.playerName} (${_isHost ? 'Host' : 'Player 2'})'
-                  : (i == 0 ? 'Host (Connected)' : 'Invite Player ${i + 1}');
+                  : (remotePeer != null ? remotePeer.name : 'Invite Player ${i + 1}');
               return Card(
                 clipBehavior: Clip.antiAlias,
-                child: showLocalVideo
+                child: showLocalVideo || showRemoteVideo
                     ? Stack(
                         fit: StackFit.expand,
                         children: [
                           RTCVideoView(
-                            _localRenderer,
-                            mirror: true,
+                            showRemoteVideo ? remotePeer!.renderer : _localRenderer,
+                            mirror: showLocalVideo,
                             objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
                           ),
                           Positioned(
