@@ -21,6 +21,8 @@ class GameplayScreen extends StatefulWidget {
     required this.soundService,
     required this.storageService,
     this.initialState,
+    this.localVideoRenderer,
+    this.showMultiplayerOverlays = false,
     required this.onCoinsChanged,
     required this.onCompleted,
   });
@@ -35,6 +37,8 @@ class GameplayScreen extends StatefulWidget {
   final SoundService soundService;
   final StorageService storageService;
   final SavedGameState? initialState;
+  final dynamic localVideoRenderer;
+  final bool showMultiplayerOverlays;
   final ValueChanged<int> onCoinsChanged;
   final void Function(PuzzleResult result, ui.Image image) onCompleted;
 
@@ -59,6 +63,7 @@ class _GameplayScreenState extends State<GameplayScreen> {
 
   final List<SwapMove> _undoStack = [];
   final List<SwapMove> _redoStack = [];
+  final List<String> _tileActivities = [];
   Timer? _timer;
 
   @override
@@ -147,6 +152,8 @@ class _GameplayScreenState extends State<GameplayScreen> {
       _hintMove = null;
       _undoStack.add(SwapMove(indexA: indexA, indexB: indexB));
       _redoStack.clear();
+      _tileActivities.insert(0, 'Swapped #${indexA + 1} ↔ #${indexB + 1}');
+      if (_tileActivities.length > 3) _tileActivities.removeLast();
     });
     _persistState();
     _checkCompletionOrLimit();
@@ -160,6 +167,8 @@ class _GameplayScreenState extends State<GameplayScreen> {
       _swapsUsed++;
       _undoStack.add(SwapMove(indexA: index, indexB: index, isRotation: true));
       _redoStack.clear();
+      _tileActivities.insert(0, 'Rotated #${index + 1} 90°');
+      if (_tileActivities.length > 3) _tileActivities.removeLast();
     });
     _persistState();
     _checkCompletionOrLimit();
@@ -334,96 +343,144 @@ class _GameplayScreenState extends State<GameplayScreen> {
                 ),
               ),
             Expanded(
-              child: Center(
-                child: AspectRatio(
-                  aspectRatio: widget.image.width / widget.image.height,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: _paused
-                        ? const Center(
-                            child: Text(
-                              'PAUSED',
-                              style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          )
-                        : _showPreview
-                            ? ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: RawImage(
-                                  image: widget.image,
-                                  fit: BoxFit.cover,
+              child: Stack(
+                children: [
+                  Center(
+                    child: AspectRatio(
+                      aspectRatio: widget.image.width / widget.image.height,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: _paused
+                            ? const Center(
+                                child: Text(
+                                  'PAUSED',
+                                  style: TextStyle(
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               )
-                            : GridView.builder(
-                                physics: const NeverScrollableScrollPhysics(),
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: gridSize,
-                                  crossAxisSpacing: 3,
-                                  mainAxisSpacing: 3,
-                                  childAspectRatio:
-                                      widget.image.width / widget.image.height,
-                                ),
-                                itemCount: _board.length,
-                                itemBuilder: (context, index) {
-                                  final tile = _board[index];
-                                  final isHinted = _hintMove != null &&
-                                      (_hintMove!.indexA == index ||
-                                          _hintMove!.indexB == index);
-                                  return DragTarget<int>(
-                                    onAcceptWithDetails: (details) {
-                                      _performSwap(details.data, index);
-                                    },
-                                    builder: (context, candidateData, _) {
-                                      return Draggable<int>(
-                                        data: index,
-                                        feedback: SizedBox(
-                                          width: 72,
-                                          height: 72,
-                                          child: Opacity(
-                                            opacity: 0.85,
+                            : _showPreview
+                                ? ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: RawImage(
+                                      image: widget.image,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  )
+                                : GridView.builder(
+                                    physics: const NeverScrollableScrollPhysics(),
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: gridSize,
+                                      crossAxisSpacing: 3,
+                                      mainAxisSpacing: 3,
+                                      childAspectRatio:
+                                          widget.image.width / widget.image.height,
+                                    ),
+                                    itemCount: _board.length,
+                                    itemBuilder: (context, index) {
+                                      final tile = _board[index];
+                                      final isHinted = _hintMove != null &&
+                                          (_hintMove!.indexA == index ||
+                                              _hintMove!.indexB == index);
+                                      return DragTarget<int>(
+                                        onAcceptWithDetails: (details) {
+                                          _performSwap(details.data, index);
+                                        },
+                                        builder: (context, candidateData, _) {
+                                          return Draggable<int>(
+                                            data: index,
+                                            feedback: SizedBox(
+                                              width: 72,
+                                              height: 72,
+                                              child: Opacity(
+                                                opacity: 0.85,
+                                                child: PuzzleTileWidget(
+                                                  image: widget.image,
+                                                  tile: tile,
+                                                  gridSize: gridSize,
+                                                  isSelected: true,
+                                                  isHinted: false,
+                                                  onTap: () {},
+                                                ),
+                                              ),
+                                            ),
+                                            childWhenDragging: Opacity(
+                                              opacity: 0.35,
+                                              child: PuzzleTileWidget(
+                                                image: widget.image,
+                                                tile: tile,
+                                                gridSize: gridSize,
+                                                isSelected: false,
+                                                isHinted: false,
+                                                onTap: () {},
+                                              ),
+                                            ),
                                             child: PuzzleTileWidget(
                                               image: widget.image,
                                               tile: tile,
                                               gridSize: gridSize,
-                                              isSelected: true,
-                                              isHinted: false,
-                                              onTap: () {},
+                                              isSelected: _selectedIndex == index ||
+                                                  candidateData.isNotEmpty,
+                                              isHinted: isHinted,
+                                              onTap: () => _onTileTap(index),
+                                              onDoubleTap: () =>
+                                                  _onTileDoubleTap(index),
                                             ),
-                                          ),
-                                        ),
-                                        childWhenDragging: Opacity(
-                                          opacity: 0.35,
-                                          child: PuzzleTileWidget(
-                                            image: widget.image,
-                                            tile: tile,
-                                            gridSize: gridSize,
-                                            isSelected: false,
-                                            isHinted: false,
-                                            onTap: () {},
-                                          ),
-                                        ),
-                                        child: PuzzleTileWidget(
-                                          image: widget.image,
-                                          tile: tile,
-                                          gridSize: gridSize,
-                                          isSelected: _selectedIndex == index ||
-                                              candidateData.isNotEmpty,
-                                          isHinted: isHinted,
-                                          onTap: () => _onTileTap(index),
-                                          onDoubleTap: () =>
-                                              _onTileDoubleTap(index),
-                                        ),
+                                          );
+                                        },
                                       );
                                     },
-                                  );
-                                },
-                              ),
+                                  ),
+                      ),
+                    ),
                   ),
-                ),
+                  if (widget.showMultiplayerOverlays && _tileActivities.isNotEmpty)
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: _tileActivities
+                              .map(
+                                (a) => Text(
+                                  a,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ),
+                    ),
+                  if (widget.showMultiplayerOverlays)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        width: 88,
+                        height: 66,
+                        decoration: BoxDecoration(
+                          color: Colors.black87,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppTheme.electricBlue, width: 1.5),
+                        ),
+                        child: const Center(
+                          child: Icon(Icons.videocam, color: AppTheme.successGreen, size: 24),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
             Padding(

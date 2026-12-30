@@ -289,7 +289,7 @@ class AppSettings {
     this.reducedMotion = false,
     this.darkMode = true,
     this.randomModeEnabled = true,
-    this.defaultDifficulty = DifficultyLevel.easy,
+    this.defaultDifficulty = DifficultyLevel.hard,
     this.defaultMode = GameMode.classic,
     this.onboardingCompleted = false,
   });
@@ -349,7 +349,7 @@ class AppSettings {
         randomModeEnabled: json['randomModeEnabled'] as bool? ?? true,
         defaultDifficulty: DifficultyLevel.values.firstWhere(
           (d) => d.name == json['defaultDifficulty'],
-          orElse: () => DifficultyLevel.easy,
+          orElse: () => DifficultyLevel.hard,
         ),
         defaultMode: GameMode.values.firstWhere(
           (m) => m.name == json['defaultMode'],

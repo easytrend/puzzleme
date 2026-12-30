@@ -234,44 +234,43 @@ class _PicSwapAppState extends State<PicSwapApp> {
     required DifficultyLevel difficulty,
     required GameMode mode,
     AuthorisedImage? selectedImage,
+    bool showMultiplayerOverlays = false,
   }) async {
-    ui.Image? uiImage;
-    var imageId = 'procedural_${DateTime.now().millisecondsSinceEpoch}';
-    var imagePath = '';
-    var isProcedural = true;
-
-    final candidate = selectedImage ??
+    var candidate = selectedImage ??
         (_images.isNotEmpty ? _gallery.pickRandomImage(_images) : null);
 
-    if (candidate != null && mode != GameMode.dailyChallenge) {
-      uiImage = await _gallery.loadSquareUiImage(
-        candidate.path,
-        bytesBase64: candidate.bytesBase64,
-      );
-      if (uiImage != null) {
-        imageId = candidate.id;
-        imagePath = candidate.path;
-        isProcedural = false;
-      }
+    if (candidate == null) {
+      final picked = await _gallery.pickSingleImage();
+      if (picked == null) return;
+      candidate = picked;
+      final nextImages = List<AuthorisedImage>.from(_images)..add(picked);
+      await _storage.saveAuthorisedImages(nextImages);
+      if (mounted) setState(() => _images = nextImages);
     }
 
-    uiImage ??= await _gallery.generateProceduralArtwork(
-      seed: mode == GameMode.dailyChallenge
-          ? DateTime.now().year * 10000 +
-              DateTime.now().month * 100 +
-              DateTime.now().day
-          : DateTime.now().millisecondsSinceEpoch,
+    final uiImage = await _gallery.loadSquareUiImage(
+      candidate.path,
+      bytesBase64: candidate.bytesBase64,
     );
+    if (uiImage == null) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load the selected image.')),
+        );
+      }
+      return;
+    }
 
     if (!context.mounted) return;
     _pushGameplay(
       context,
       image: uiImage,
-      imageId: imageId,
-      imagePath: imagePath,
-      isProcedural: isProcedural,
+      imageId: candidate.id,
+      imagePath: candidate.path,
+      isProcedural: false,
       difficulty: difficulty,
       mode: mode,
+      showMultiplayerOverlays: showMultiplayerOverlays,
     );
   }
 
@@ -284,6 +283,7 @@ class _PicSwapAppState extends State<PicSwapApp> {
     required DifficultyLevel difficulty,
     required GameMode mode,
     SavedGameState? initialState,
+    bool showMultiplayerOverlays = false,
   }) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -298,6 +298,7 @@ class _PicSwapAppState extends State<PicSwapApp> {
           soundService: _sound,
           storageService: _storage,
           initialState: initialState,
+          showMultiplayerOverlays: showMultiplayerOverlays,
           onCoinsChanged: (newCoins) async {
             final updated = _profile.copyWith(coins: newCoins);
             await _storage.saveProfile(updated);
@@ -394,6 +395,7 @@ class _PicSwapAppState extends State<PicSwapApp> {
               difficulty: _settings.defaultDifficulty,
               mode: GameMode.classic,
               selectedImage: selectedImage,
+              showMultiplayerOverlays: true,
             );
           },
         ),

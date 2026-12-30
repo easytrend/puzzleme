@@ -55,7 +55,11 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
   Future<void> _startLocalMedia() async {
     try {
       final stream = await navigator.mediaDevices.getUserMedia({
-        'audio': true,
+        'audio': {
+          'echoCancellation': true,
+          'noiseSuppression': true,
+          'autoGainControl': true,
+        },
         'video': {
           'facingMode': 'user',
         },
@@ -282,8 +286,8 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
                     ),
                   )
                 : const Icon(Icons.image_outlined, color: AppTheme.electricBlue),
-            title: Text(_selectedImage?.name ?? 'Default Puzzle Artwork'),
-            subtitle: const Text('Creator can choose any photo'),
+            title: Text(_selectedImage?.name ?? 'Select a photo from your device'),
+            subtitle: const Text('Creator chooses the puzzle image'),
             trailing: TextButton(
               onPressed: _pickImage,
               child: const Text('Choose Image'),
@@ -389,7 +393,17 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
         ),
         const SizedBox(height: 10),
         ElevatedButton.icon(
-          onPressed: () => widget.onStartSharedPuzzle(_selectedImage),
+          onPressed: () {
+            if (_selectedImage == null) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Please choose an image from your device first.'),
+                ),
+              );
+              return;
+            }
+            widget.onStartSharedPuzzle(_selectedImage);
+          },
           icon: const Icon(Icons.play_arrow_rounded),
           label: const Text('Start Shared Puzzle'),
         ),
