@@ -35,6 +35,7 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
   String? _mediaError;
 
   String? _roomCode;
+  bool _isHost = true;
   int _playerCount = 2;
   AuthorisedImage? _selectedImage;
   bool _micEnabled = true;
@@ -47,6 +48,7 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
     _initRenderer();
     if (widget.initialRoomCode != null && widget.initialRoomCode!.isNotEmpty) {
       _roomCode = widget.initialRoomCode;
+      _isHost = false;
       _startLocalMedia();
     }
   }
@@ -114,7 +116,10 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
 
   void _createRoom() {
     final code = (100000 + Random().nextInt(900000)).toString();
-    setState(() => _roomCode = code);
+    setState(() {
+      _roomCode = code;
+      _isHost = true;
+    });
     _startLocalMedia();
   }
 
@@ -126,7 +131,10 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
       );
       return;
     }
-    setState(() => _roomCode = code);
+    setState(() {
+      _roomCode = code;
+      _isHost = false;
+    });
     _startLocalMedia();
   }
 
@@ -138,7 +146,7 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
   }
 
   String get _inviteLink {
-    final base = kIsWeb ? Uri.base.origin : 'https://puzzleme.vercel.app';
+    final base = kIsWeb ? Uri.base.origin : 'https://puzzleme-ecru.vercel.app';
     return '$base/join/$_roomCode';
   }
 
@@ -316,9 +324,13 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
             ),
             itemCount: _playerCount,
             itemBuilder: (context, i) {
-              final isHost = i == 0;
+              final localSlotIndex = _isHost ? 0 : 1;
+              final isLocalPlayer = i == localSlotIndex;
               final showLocalVideo =
-                  isHost && _rendererInitialized && _localStream != null && _cameraEnabled;
+                  isLocalPlayer && _rendererInitialized && _localStream != null && _cameraEnabled;
+              final slotLabel = isLocalPlayer
+                  ? '${widget.playerName} (${_isHost ? 'Host' : 'Player 2'})'
+                  : (i == 0 ? 'Host (Connected)' : 'Invite Player ${i + 1}');
               return Card(
                 clipBehavior: Clip.antiAlias,
                 child: showLocalVideo
@@ -340,7 +352,7 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
-                                '${widget.playerName} (You)',
+                                slotLabel,
                                 style: const TextStyle(color: Colors.white, fontSize: 12),
                               ),
                             ),
@@ -353,19 +365,19 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
-                              isHost
+                              isLocalPlayer
                                   ? (_cameraEnabled ? Icons.videocam : Icons.videocam_off)
-                                  : Icons.person_add_alt_1_rounded,
+                                  : (i == 0 ? Icons.person : Icons.person_add_alt_1_rounded),
                               size: 32,
-                              color: isHost ? AppTheme.successGreen : Colors.grey,
+                              color: isLocalPlayer || i == 0 ? AppTheme.successGreen : Colors.grey,
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              isHost ? '${widget.playerName} (Host)' : 'Invite Player ${i + 1}',
+                              slotLabel,
                               textAlign: TextAlign.center,
                               style: const TextStyle(fontWeight: FontWeight.w600),
                             ),
-                            if (!isHost) ...[
+                            if (!isLocalPlayer && i != 0) ...[
                               const SizedBox(height: 4),
                               TextButton.icon(
                                 onPressed: _copyInviteLink,

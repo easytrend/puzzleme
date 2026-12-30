@@ -27,6 +27,7 @@ class PicSwapApp extends StatefulWidget {
 }
 
 class _PicSwapAppState extends State<PicSwapApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final StorageService _storage = StorageService();
   final GalleryService _gallery = GalleryService();
   final SoundService _sound = SoundService();
@@ -63,7 +64,10 @@ class _PicSwapAppState extends State<PicSwapApp> {
         final code = _pendingJoinRoomCode!;
         _pendingJoinRoomCode = null;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _openMultiplayer(context, initialRoomCode: code);
+          final navCtx = _navigatorKey.currentContext;
+          if (mounted && navCtx != null) {
+            _openMultiplayer(navCtx, initialRoomCode: code);
+          }
         });
       }
     }
@@ -72,6 +76,7 @@ class _PicSwapAppState extends State<PicSwapApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'PuzzleMe',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme(),
