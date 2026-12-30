@@ -38,9 +38,15 @@ class _PicSwapAppState extends State<PicSwapApp> {
   List<Achievement> _achievements = [];
   SavedGameState? _savedGame;
 
+  String? _pendingJoinRoomCode;
+
   @override
   void initState() {
     super.initState();
+    final segments = Uri.base.pathSegments;
+    if (segments.length >= 2 && segments[0] == 'join') {
+      _pendingJoinRoomCode = segments[1];
+    }
     _init();
   }
 
@@ -51,7 +57,16 @@ class _PicSwapAppState extends State<PicSwapApp> {
     _achievements = await _storage.loadAchievements();
     _savedGame = await _storage.loadSavedGame();
     _sound.updateSettings(_settings);
-    if (mounted) setState(() => _loaded = true);
+    if (mounted) {
+      setState(() => _loaded = true);
+      if (_pendingJoinRoomCode != null) {
+        final code = _pendingJoinRoomCode!;
+        _pendingJoinRoomCode = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openMultiplayer(context, initialRoomCode: code);
+        });
+      }
+    }
   }
 
   @override
@@ -382,12 +397,13 @@ class _PicSwapAppState extends State<PicSwapApp> {
     });
   }
 
-  void _openMultiplayer(BuildContext context) {
+  void _openMultiplayer(BuildContext context, {String? initialRoomCode}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (mpCtx) => MultiplayerLobbyScreen(
           playerName: _profile.displayName,
           galleryService: _gallery,
+          initialRoomCode: initialRoomCode,
           onStartSharedPuzzle: (selectedImage) {
             Navigator.of(mpCtx).pop();
             _launchPuzzle(

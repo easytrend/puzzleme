@@ -14,11 +14,13 @@ class MultiplayerLobbyScreen extends StatefulWidget {
     required this.playerName,
     required this.galleryService,
     required this.onStartSharedPuzzle,
+    this.initialRoomCode,
   });
 
   final String playerName;
   final GalleryService galleryService;
   final ValueChanged<AuthorisedImage?> onStartSharedPuzzle;
+  final String? initialRoomCode;
 
   @override
   State<MultiplayerLobbyScreen> createState() => _MultiplayerLobbyScreenState();
@@ -43,6 +45,10 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
   void initState() {
     super.initState();
     _initRenderer();
+    if (widget.initialRoomCode != null && widget.initialRoomCode!.isNotEmpty) {
+      _roomCode = widget.initialRoomCode;
+      _startLocalMedia();
+    }
   }
 
   Future<void> _initRenderer() async {
@@ -131,8 +137,13 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
     }
   }
 
+  String get _inviteLink {
+    final base = kIsWeb ? Uri.base.origin : 'https://puzzleme.vercel.app';
+    return '$base/join/$_roomCode';
+  }
+
   Future<void> _copyInviteLink() async {
-    final link = 'https://puzzleme.app/join/$_roomCode';
+    final link = _inviteLink;
     await Clipboard.setData(ClipboardData(text: link));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -216,7 +227,7 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
   }
 
   Widget _buildRoomView() {
-    final inviteLink = 'https://puzzleme.app/join/$_roomCode';
+    final inviteLink = _inviteLink;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
