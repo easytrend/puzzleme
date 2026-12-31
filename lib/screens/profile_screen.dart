@@ -7,10 +7,12 @@ class ProfileScreen extends StatelessWidget {
     super.key,
     required this.profile,
     required this.achievements,
+    this.onSignInTap,
   });
 
   final PlayerProfile profile;
   final List<Achievement> achievements;
+  final VoidCallback? onSignInTap;
 
   @override
   Widget build(BuildContext context) {
@@ -30,16 +32,23 @@ class ProfileScreen extends StatelessWidget {
                     child: Icon(Icons.person, size: 32, color: Colors.white),
                   ),
                   const SizedBox(width: 16),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        profile.displayName,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      Text('Level ${profile.level} • ${profile.coins} Coins'),
-                    ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          profile.displayName,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        Text('Level ${profile.level} • ${profile.coins} Coins'),
+                      ],
+                    ),
                   ),
+                  if (onSignInTap != null)
+                    TextButton(
+                      onPressed: onSignInTap,
+                      child: const Text('Account'),
+                    ),
                 ],
               ),
             ),
