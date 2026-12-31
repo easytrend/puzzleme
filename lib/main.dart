@@ -20,9 +20,13 @@ import 'theme/app_theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (MultiplayerService.isConfigured) {
+    final url = const String.fromEnvironment('SUPABASE_URL')
+        .trim()
+        .replaceAll(RegExp(r'/+$'), '');
+    final key = const String.fromEnvironment('SUPABASE_ANON_KEY').trim();
     await Supabase.initialize(
-      url: const String.fromEnvironment('SUPABASE_URL'),
-      anonKey: const String.fromEnvironment('SUPABASE_ANON_KEY'),
+      url: url,
+      anonKey: key,
     );
   }
   runApp(const PicSwapApp());
