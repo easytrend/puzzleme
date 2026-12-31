@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:http/http.dart' as http;
+import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class RemotePeerState {
@@ -37,6 +40,13 @@ class MultiplayerService {
     return url.isNotEmpty && key.isNotEmpty;
   }
 
+  static bool get isLiveKitConfigured {
+    const url = String.fromEnvironment('LIVEKIT_URL');
+    const tokenUrl = String.fromEnvironment('LIVEKIT_TOKEN_URL');
+    return url.isNotEmpty && tokenUrl.isNotEmpty;
+  }
+
+  lk.Room? _lkRoom;
   RealtimeChannel? _channel;
   MediaStream? localStream;
   final RTCVideoRenderer localRenderer = RTCVideoRenderer();
@@ -102,10 +112,39 @@ class MultiplayerService {
       if (status == RealtimeSubscribeStatus.subscribed) {
         connectionStatus.value = 'Connected';
         _send('peer_joined', {'name': playerName});
+        await _connectLiveKitIfConfigured();
       } else if (status == RealtimeSubscribeStatus.channelError) {
         connectionStatus.value = 'Connection error: $error';
       }
     });
+  }
+
+  Future<void> _connectLiveKitIfConfigured() async {
+    if (!isLiveKitConfigured) return;
+    try {
+      const lkUrl = String.fromEnvironment('LIVEKIT_URL');
+      const tokenEndpoint = String.fromEnvironment('LIVEKIT_TOKEN_URL');
+      final uri = Uri.parse(tokenEndpoint).replace(
+        queryParameters: {
+          'room': roomCode,
+          'identity': peerId,
+          'name': playerName,
+        },
+      );
+      final resp = await http.get(uri);
+      if (resp.statusCode != 200) return;
+      final data = jsonDecode(resp.body) as Map<String, dynamic>;
+      final token = data['token'] as String?;
+      if (token == null || token.isEmpty) return;
+
+      _lkRoom = lk.Room();
+      await _lkRoom!.connect(lkUrl, token);
+      await _lkRoom!.localParticipant?.setCameraEnabled(true);
+      await _lkRoom!.localParticipant?.setMicrophoneEnabled(true);
+      peersVersion.value++;
+    } catch (_) {
+      // Fallback to WebRTC peer-to-peer if LiveKit token fetch fails
+    }
   }
 
   Future<RTCPeerConnection> _getOrCreatePc(String remoteId, String remoteName) async {
@@ -293,6 +332,9 @@ class MultiplayerService {
   }
 
   Future<void> dispose() async {
+    await _lkRoom?.disconnect();
+    await _lkRoom?.dispose();
+    _lkRoom = null;
     await _channel?.unsubscribe();
     _channel = null;
     for (final pc in _pcs.values) {
