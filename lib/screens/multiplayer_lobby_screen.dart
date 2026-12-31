@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
@@ -61,6 +62,7 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
   bool _speakerEnabled = true;
   bool _localReady = false;
   bool _handedOffToGame = false;
+  Timer? _readyHeartbeat;
 
   static final Set<String> _expiredRooms = {};
 
@@ -196,6 +198,7 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
 
   @override
   void dispose() {
+    _readyHeartbeat?.cancel();
     _codeController.dispose();
     if (!_handedOffToGame) {
       _stopLocalMedia();
@@ -346,7 +349,7 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
                           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                         ),
                         Text(
-                          'Status: ${_service?.connectionStatus.value ?? 'Connecting...'}',
+                          'Status: ${_service?.connectionStatus.value ?? 'Connecting...'} • Peers: ${_service?.remotePeers.length ?? 0}',
                           style: TextStyle(
                             fontSize: 12,
                             color: _service?.connectionStatus.value == 'Connected'
@@ -570,6 +573,11 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
               if (_playerCount > 1 && !_localReady) {
                 setState(() => _localReady = true);
                 _service?.sendStartRequest();
+                _readyHeartbeat?.cancel();
+                _readyHeartbeat = Timer.periodic(
+                  const Duration(seconds: 2),
+                  (_) => _service?.sendStartRequest(),
+                );
                 return;
               }
               _launchIntoGame();
