@@ -4,6 +4,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'models/puzzle_models.dart';
 import 'services/multiplayer_service.dart';
+import 'screens/auth_screen.dart';
 import 'screens/completion_screen.dart';
 import 'screens/gallery_screen.dart';
 import 'screens/gameplay_screen.dart';
@@ -120,6 +121,18 @@ class _PicSwapAppState extends State<PicSwapApp> {
                         builder: (_) => ProfileScreen(
                           profile: _profile,
                           achievements: _achievements,
+                          onSignInTap: () => Navigator.of(ctx).push(
+                            MaterialPageRoute<void>(
+                              builder: (authCtx) => AuthScreen(
+                                onAuthenticated: (username) async {
+                                  final updated = _profile.copyWith(displayName: username);
+                                  await _storage.saveProfile(updated);
+                                  if (mounted) setState(() => _profile = updated);
+                                  if (authCtx.mounted) Navigator.of(authCtx).pop();
+                                },
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
