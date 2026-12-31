@@ -167,9 +167,12 @@ class MultiplayerService {
   }
 
   Future<void> _handleSignal(Map<String, dynamic> payload) async {
-    final type = payload['type'] as String?;
-    final fromId = payload['from'] as String?;
-    final data = payload['data'] as Map<String, dynamic>? ?? {};
+    final inner = (payload['payload'] is Map<String, dynamic>)
+        ? payload['payload'] as Map<String, dynamic>
+        : payload;
+    final type = inner['type'] as String?;
+    final fromId = inner['from'] as String?;
+    final data = inner['data'] as Map<String, dynamic>? ?? {};
     final toId = data['to'] as String?;
 
     if (fromId == null || fromId == peerId) return;
