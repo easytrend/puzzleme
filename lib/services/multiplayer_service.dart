@@ -47,6 +47,7 @@ class MultiplayerService {
   final Map<String, bool> _remoteDescSet = {};
 
   final ValueNotifier<int> peersVersion = ValueNotifier(0);
+  final ValueNotifier<String> connectionStatus = ValueNotifier('Connecting...');
   final ValueNotifier<String?> remoteActivity = ValueNotifier(null);
   final ValueNotifier<bool> startRequestedByRemote = ValueNotifier(false);
   final ValueNotifier<bool> gameStarted = ValueNotifier(false);
@@ -82,7 +83,10 @@ class MultiplayerService {
   }
 
   Future<void> connectSignaling() async {
-    if (!isConfigured) return;
+    if (!isConfigured) {
+      connectionStatus.value = 'Supabase keys missing';
+      return;
+    }
     final client = Supabase.instance.client;
     _channel = client.channel(
       'room:$roomCode',
@@ -94,9 +98,12 @@ class MultiplayerService {
           event: 'signal',
           callback: (payload) => _handleSignal(payload),
         )
-        .subscribe((status, [_]) async {
+        .subscribe((status, [error]) async {
       if (status == RealtimeSubscribeStatus.subscribed) {
+        connectionStatus.value = 'Connected';
         _send('peer_joined', {'name': playerName});
+      } else if (status == RealtimeSubscribeStatus.channelError) {
+        connectionStatus.value = 'Connection error: $error';
       }
     });
   }

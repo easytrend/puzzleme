@@ -100,6 +100,7 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
     _service!.gameStarted.addListener(_onRemoteGameStarted);
     _service!.startRequestedByRemote.addListener(_onRemoteStartRequest);
     _service!.peersVersion.addListener(_onRemoteStartRequest);
+    _service!.connectionStatus.addListener(_onRemoteStartRequest);
     await _service!.connectSignaling();
     if (mounted) setState(() {});
   }
@@ -337,9 +338,23 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Room: $_roomCode ($_playerCount P)',
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Room: $_roomCode ($_playerCount P)',
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          'Status: ${_service?.connectionStatus.value ?? 'Connecting...'}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: _service?.connectionStatus.value == 'Connected'
+                                ? AppTheme.successGreen
+                                : Colors.orangeAccent,
+                          ),
+                        ),
+                      ],
                     ),
                     TextButton(
                       onPressed: () async {
