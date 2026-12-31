@@ -343,6 +343,8 @@ class _GameplayScreenState extends State<GameplayScreen> {
   }
 
   void _showGameOverDialog(String reason) {
+    widget.multiplayerService?.sendStopGame();
+    widget.onStopMultiplayerMedia?.call();
     showDialog<void>(
       context: context,
       barrierDismissible: false,

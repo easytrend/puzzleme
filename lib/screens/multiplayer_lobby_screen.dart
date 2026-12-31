@@ -511,63 +511,62 @@ class _MultiplayerLobbyScreenState extends State<MultiplayerLobbyScreen> {
         ),
         const SizedBox(height: 10),
         if (_service?.startRequestedByRemote.value == true)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.successGreen,
-                foregroundColor: Colors.black,
-              ),
-              onPressed: () {
-                if (_selectedImage == null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Choose your image first to accept!')),
-                  );
-                  return;
-                }
-                _service?.sendStartAccept();
-                _launchIntoGame();
-              },
-              icon: const Icon(Icons.check_circle),
-              label: const Text('Opponent Ready — Accept & Start Together'),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.successGreen,
+              foregroundColor: Colors.black,
             ),
+            onPressed: () {
+              if (_selectedImage == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Choose your image first to accept!')),
+                );
+                return;
+              }
+              _service?.sendStartAccept();
+              _launchIntoGame();
+            },
+            icon: const Icon(Icons.check_circle),
+            label: const Text('Accept & Start Together'),
           )
-        else if (_localReady && _playerCount > 1)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 8),
-            child: Text(
-              'You are Ready! Waiting for other player(s) to Accept & Start...',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppTheme.goldAccent,
-                fontWeight: FontWeight.w600,
+        else ...[
+          if (_localReady && _playerCount > 1)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text(
+                'You are Ready! Waiting for other player(s) to Accept...',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppTheme.goldAccent,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
+          ElevatedButton.icon(
+            onPressed: () {
+              if (_selectedImage == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please choose an image from your device first.'),
+                  ),
+                );
+                return;
+              }
+              if (_playerCount > 1 && !_localReady) {
+                setState(() => _localReady = true);
+                _service?.sendStartRequest();
+                return;
+              }
+              _launchIntoGame();
+            },
+            icon: Icon(_localReady ? Icons.hourglass_top : Icons.play_arrow_rounded),
+            label: Text(
+              _playerCount > 1 && !_localReady
+                  ? 'Start'
+                  : (_localReady ? 'Waiting for Opponent...' : 'Start Shared Puzzle'),
+            ),
           ),
-        ElevatedButton.icon(
-          onPressed: () {
-            if (_selectedImage == null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Please choose an image from your device first.'),
-                ),
-              );
-              return;
-            }
-            if (_playerCount > 1 && !_localReady) {
-              setState(() => _localReady = true);
-              _service?.sendStartRequest();
-              return;
-            }
-            _launchIntoGame();
-          },
-          icon: Icon(_localReady ? Icons.hourglass_top : Icons.play_arrow_rounded),
-          label: Text(
-            _playerCount > 1 && !_localReady
-                ? 'Ready / Start'
-                : (_localReady ? 'Start Now' : 'Start Shared Puzzle'),
-          ),
-        ),
+        ],
       ],
     );
   }
